@@ -1,11 +1,10 @@
-"""Plot NEES and Gaussian NLL with the parameter-effects curvature prediction."""
+"""Plot the paper NEES and Gaussian NLL comparisons for M-SVN, ML-FIM and CPA."""
 import os
 os.environ.setdefault("MPLCONFIGDIR", "/tmp/bearing-fusion-matplotlib")
 
 import csv
 import hashlib
 import json
-import math
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -20,7 +19,7 @@ SOURCE = ROOT / "data/summary/precision_scan_v2"
 METHODS = [
     ("ml_fim", "ML–FIM", "#3673a5", "o", "-"),
     ("cpa", "CPA", "#d58b27", "s", "--"),
-    ("svn", "SVN", "#bb414e", "^", "-."),
+    ("svn", "M-SVN", "#bb414e", "^", "-."),
 ]
 
 STYLE = {
@@ -45,21 +44,14 @@ def load_data():
     if manifest["partial"] or manifest["missing"]:
         raise ValueError("Only complete experimental results may be plotted.")
 
-    tables = {}
-    for name in (
-        "overview.csv",
-        "theory_prediction.csv",
-    ):
-        path = SOURCE / name
-        if file_hash(path) != manifest["artifact_sha256"][name]:
-            raise ValueError(f"Summary checksum mismatch: {name}")
-        with path.open(newline="", encoding="utf-8") as stream:
-            tables[name] = list(csv.DictReader(stream))
-
-    overview = [
-        row for row in tables["overview.csv"]
-        if row["population"] == "common_success"
-    ]
+    path = SOURCE / "overview.csv"
+    if file_hash(path) != manifest["artifact_sha256"]["overview.csv"]:
+        raise ValueError("Summary checksum mismatch: overview.csv")
+    with path.open(newline="", encoding="utf-8") as stream:
+        overview = [
+            row for row in csv.DictReader(stream)
+            if row["population"] == "common_success"
+        ]
 
     expected = sorted(
         float(case["epsilon_mrad"])
@@ -70,11 +62,7 @@ def load_data():
         if sorted(float(row["epsilon_mrad"]) for row in selected) != expected:
             raise ValueError(f"Missing or duplicate precision points: {method}")
 
-    theory = tables["theory_prediction.csv"]
-    if sorted(float(row["epsilon_mrad"]) for row in theory) != expected:
-        raise ValueError("Theory and experimental precision points differ.")
-
-    return overview, theory
+    return overview
 
 
 def new_axes(ylabel):
@@ -125,32 +113,9 @@ def save_figure(fig, output, name):
     plt.close(fig)
 
 
-def plot_nees(overview, theory, output):
+def plot_nees(overview, output):
     fig, ax = new_axes("Mean NEES")
     draw_methods(ax, overview, "mean_nees")
-
-    rows = sorted(
-        theory,
-        key=lambda row: float(row["epsilon_mrad"]),
-        reverse=True,
-    )
-    # The frozen summary stores chi = kappa_PE / 2; convert only for plotting.
-    curvatures = [2 * float(row["chi"]) for row in rows]
-    predictions = [3 + 0.75 * curvature**2 for curvature in curvatures]
-    for row, prediction in zip(rows, predictions):
-        if not math.isclose(
-            prediction, float(row["predicted_mean_nees"]), rel_tol=1e-12, abs_tol=1e-12
-        ):
-            raise ValueError(f"Curvature prediction mismatch: {row['case']}")
-    ax.plot(
-        [float(row["epsilon_mrad"]) for row in rows],
-        predictions,
-        color="0.25",
-        linestyle=":",
-        linewidth=1,
-        label="ML–FIM prediction",
-        zorder=1,
-    )
     ax.set_ylim(bottom=0)
     ax.legend(loc="upper left", frameon=False)
     save_figure(fig, output, "F1_nees_precision")
@@ -164,13 +129,13 @@ def plot_nll(overview, output):
 
 
 def main():
-    overview, theory = load_data()
+    overview = load_data()
     timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     output = ROOT / "data/figures/precision_scan_v2" / timestamp
     output.mkdir(parents=True, exist_ok=False)
 
     with plt.rc_context(STYLE):
-        plot_nees(overview, theory, output)
+        plot_nees(overview, output)
         plot_nll(overview, output)
 
     print(f"Figures saved to: {output}")

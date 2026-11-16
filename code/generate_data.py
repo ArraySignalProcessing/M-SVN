@@ -3,7 +3,7 @@ import argparse
 import numpy as np
 from models import (ROOT, DEFAULT_CONFIG, BearingModel, experiment_cases, read_config,
                     config_id, file_hash, runtime_manifest, write_json, wrap_angle, Progress, observation_paths,
-                    validate_observation_lineage, check_frozen_runtime, observation_seed)
+                    validate_observation_lineage, prepare_runtime, observation_seed)
 
 
 def main():
@@ -11,7 +11,7 @@ def main():
     parser.add_argument("--config", default=str(DEFAULT_CONFIG))
     args = parser.parse_args()
     config = read_config(args.config)
-    runtime = check_frozen_runtime(config, args.config)
+    runtime = prepare_runtime(config)
     root, data_path = observation_paths(config)
     if config.get("observation_source") or root.exists():
         if not data_path.is_file() or not (root/"manifest.json").is_file():

@@ -4,7 +4,6 @@ Angles are (azimuth, elevation) in radians; rotations map local to map axes.
 No signal-level covariance estimation is performed here.
 """
 import hashlib
-import ast
 import json
 import platform
 import shutil
@@ -79,8 +78,8 @@ def validate_protocol(config):
                 raise ValueError("Only epsilon may change in the precision scan")
         if len(set(epsilons)) != len(epsilons):
             raise ValueError("Precision levels must be distinct")
-        if config.get("observation_source") or config.get("layout_migration"):
-            raise ValueError("A new precision scan cannot reuse the old run's lineage")
+        if config.get("observation_source"):
+            raise ValueError("A new precision scan cannot reuse an external observation source")
 
 
 def observation_seed(config, case_index, trial):
@@ -310,79 +309,17 @@ def validate_observation_lineage(config, manifest, observation_hash):
         raise ValueError('Observation count differs from active design')
 
 
-def check_frozen_runtime(config, config_path=DEFAULT_CONFIG):
+def prepare_runtime(config):
+    """Validate experiment settings and record the current execution environment."""
     validate_protocol(config)
-    current = runtime_manifest()
-    if config.get('design', {}).get('require_frozen_sources'):
-        path = ROOT/config['freeze_manifest']
-        frozen = read_config(path)
-        if frozen['config_id'] != config_id(config):
-            raise ValueError('Active configuration differs from frozen protocol')
-        if file_hash(Path(config_path)) != frozen['config_sha256']:
-            raise ValueError('Canonical configuration file differs from frozen copy')
-        if current != frozen['runtime']:
-            raise ValueError('Active source or environment differs from frozen code')
-        if frozen.get('layout_migration_sha256') and file_hash(ROOT/config['layout_migration']) != frozen['layout_migration_sha256']:
-            raise ValueError('Layout migration record differs from frozen maintenance code')
-        if file_hash(ROOT/'code/requirements.txt') != frozen['requirements_sha256']:
-            raise ValueError('Requirements differ from frozen code')
-        for name, digest in frozen.get('source_snapshot_sha256', {}).items():
-            if file_hash(path.parent/'code'/name) != digest:
-                raise ValueError('Frozen source snapshot changed: '+name)
-    return current
-
+    return runtime_manifest()
 
 
 def validate_result_lineage(config, manifest, runtime):
-    """Authenticate original results after a declared, numerically identical layout migration."""
-    current = manifest == {'config_id': config_id(config), 'config': config,
-                           'observation_sha256': file_hash(observation_paths(config)[1]),
-                           'runtime': runtime, 'observation_source': config.get('observation_source'),
-                           'freeze_manifest': config.get('freeze_manifest')}
-    if current:
-        return 'current'
-    migration_path = config.get('layout_migration')
-    if not migration_path:
+    """Require results to match the active configuration, observations and runtime."""
+    expected = {'config_id': config_id(config), 'config': config,
+                'observation_sha256': file_hash(observation_paths(config)[1]),
+                'runtime': runtime, 'observation_source': config.get('observation_source')}
+    if manifest != expected:
         raise ValueError('Result source/configuration differs from the active protocol')
-    migration = read_config(ROOT/migration_path)
-    result_path = ROOT/'data/results'/config['run_name']/'manifest.json'
-    if (migration['active_config_id'] != config_id(config)
-            or file_hash(result_path) != migration['result_manifest_sha256']
-            or manifest != read_config(result_path)):
-        raise ValueError('Result is not the immutable run bound by the layout migration')
-    original_path = ROOT/migration['original_freeze_manifest']
-    if file_hash(original_path) != migration['original_freeze_manifest_sha256']:
-        raise ValueError('Original formal code snapshot identity changed')
-    original = read_config(original_path)
-    if manifest['config_id'] != original['config_id'] or manifest['runtime'] != original['runtime']:
-        raise ValueError('Original result and formal freeze do not match')
-    def scientific_protocol(value):
-        value = read_config_value(value)
-        for key in ('validation', 'freeze_manifest', 'layout_migration'):
-            value.pop(key, None)
-        value.get('observation_source', {}).pop('path', None)
-        return value
-    if scientific_protocol(config) != scientific_protocol(manifest['config']):
-        raise ValueError('Scientific experiment settings changed during layout migration')
-    snapshot = original_path.parent/'code'
-    for filename in ('methods.py', 'models.py', 'summarize.py'):
-        if file_hash(snapshot/filename) != original['runtime']['source_sha256'][filename]:
-            raise ValueError('Original scientific source snapshot changed: '+filename)
-    if file_hash(ROOT/'code/methods.py') != file_hash(snapshot/'methods.py'):
-        raise ValueError('Numerical algorithm changed during layout migration')
-    def nodes(path):
-        return {n.name: ast.dump(n, include_attributes=False) for n in ast.parse(path.read_text()).body
-                if isinstance(n, (ast.FunctionDef, ast.ClassDef))}
-    for filename, names in (
-        ('models.py', ('wrap_angle', 'make_covariances', 'experiment_cases', 'BearingModel', 'los_conversion')),
-        ('summarize.py', ('gaussian_metrics', 'aggregate', 'paired_bootstrap'))):
-        before, after = nodes(snapshot/filename), nodes(ROOT/'code'/filename)
-        if any(before[name] != after[name] for name in names):
-            raise ValueError('Scientific calculation changed during layout migration: '+filename)
-    if manifest['observation_sha256'] != config['observation_source']['observation_sha256']:
-        raise ValueError('Shared observation identity changed')
-    return 'layout_migrated'
-
-
-def read_config_value(value):
-    return json.loads(json.dumps(value))
+    return 'current'

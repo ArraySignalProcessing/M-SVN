@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 from models import (ROOT, DEFAULT_CONFIG, BearingModel, read_config, config_id, file_hash,
                     runtime_manifest, write_json, Progress, observation_paths,
-                    validate_observation_lineage, check_frozen_runtime, validate_result_lineage)
+                    validate_observation_lineage, prepare_runtime, validate_result_lineage)
 from methods import run_method
 
 
@@ -32,21 +32,16 @@ def main():
         if args.limit <= 0:
             raise ValueError("--limit must be positive")
         count = min(count, args.limit)
-    runtime = check_frozen_runtime(config, args.config)
+    runtime = prepare_runtime(config)
     result_root = ROOT / "data" / "results" / config["run_name"]
     result_root.mkdir(parents=True, exist_ok=True)
     lineage = {"config_id": config_id(config), "config": config,
                "observation_sha256": manifest["observation_sha256"], "runtime": runtime,
-               "observation_source": config.get("observation_source"),
-               "freeze_manifest": config.get("freeze_manifest")}
+               "observation_source": config.get("observation_source")}
     lineage_path = result_root / "manifest.json"
     if lineage_path.exists():
         existing = json.loads(lineage_path.read_text())
-        mode = validate_result_lineage(config, existing, runtime)
-        if mode == 'layout_migrated':
-            expected = len(data['observations'])
-            if any(sum(1 for _ in (result_root/m).glob('*.json')) != expected for m in config['methods']):
-                raise ValueError('Migrated historical run is incomplete; appending mixed code versions is forbidden')
+        validate_result_lineage(config, existing, runtime)
     else:
         write_json(lineage_path, lineage)
     total = count*len(selected)

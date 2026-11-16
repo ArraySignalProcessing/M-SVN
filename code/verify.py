@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 import numpy as np
 from models import (ROOT, DEFAULT_CONFIG, BearingModel, Progress, read_config, config_id,
                     file_hash, write_json, observation_paths, validate_observation_lineage,
-                    check_frozen_runtime, validate_result_lineage, experiment_cases,
+                    prepare_runtime, validate_result_lineage, experiment_cases,
                     observation_seed, wrap_angle)
 from methods import run_method
 
@@ -162,7 +162,7 @@ def main():
                         default=["source","integrity"])
     args = parser.parse_args()
     config = read_config(args.config)
-    runtime = check_frozen_runtime(config, args.config)
+    runtime = prepare_runtime(config)
     obs_root, obs_path = observation_paths(config)
     validate_observation_lineage(config, read_config(obs_root/"manifest.json"), file_hash(obs_path))
     maximum_error = 0.

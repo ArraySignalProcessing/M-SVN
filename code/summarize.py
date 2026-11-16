@@ -10,7 +10,7 @@ import numpy as np
 from scipy.stats import chi2
 from models import (ROOT, DEFAULT_CONFIG, read_config, config_id, file_hash,
                     write_json, Progress, runtime_manifest, observation_paths,
-                    validate_observation_lineage, check_frozen_runtime, validate_result_lineage,
+                    validate_observation_lineage, prepare_runtime, validate_result_lineage,
                     BearingModel, experiment_cases)
 
 LEVELS = (0.5, 0.8, 0.95)
@@ -338,7 +338,7 @@ def main():
     formal = config.get('design', {}).get('stage') == 'formal'
     if formal and args.allow_partial:
         raise ValueError('Formal summary requires all planned results; --allow-partial is exploratory only')
-    runtime = check_frozen_runtime(config, args.config)
+    runtime = prepare_runtime(config)
     output = ROOT/'data/summary'/config['run_name']
     if output.exists():
         raise FileExistsError(f'Summary already exists; inspect or verify instead of overwriting: {output}')

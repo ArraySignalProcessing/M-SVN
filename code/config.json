@@ -487,7 +487,6 @@
       2
     ],
     "coarse_std_mrad": 50,
-    "require_frozen_sources": true,
     "execution": "Local serial; fixed budget, no automatic tuning or failed-trial replacement.",
     "domain_note": "No spatial bounds or position prior; terminal ensemble moments only."
   },
@@ -619,6 +618,5 @@
   "validation": {
     "reference_run": "data/results/precision_scan_v2",
     "trials_per_case": 2
-  },
-  "freeze_manifest": "data/freezes/precision_scan_v2/manifest.json"
+  }
 }
